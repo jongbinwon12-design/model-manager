@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ComfyUI Model Manager</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+            text-align: center;
+        }
+        
+        .setup {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #555;
+            font-weight: 600;
+        }
+        
+        input, select, textarea {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #e0e0e0;
+            border-radius: 5px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+        
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: transform 0.2s;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+        }
+        
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .models-section {
+            margin-bottom: 30px;
+        }
+        
+        .models-section h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 20px;
+        }
+        
+        .model-item {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .model-info {
+            flex: 1;
+        }
+        
+        .model-name {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 5px;
+        }
+        
+        .model-url {
+            font-size: 12px;
+            color: #888;
+            word-break: break-all;
+        }
+        
+        .model-actions button {
+            background: #dc3545;
+            padding: 8px 16px;
+            font-size: 12px;
+            margin-left: 10px;
+        }
+        
+        .add-model {
+            background: #fff;
+            border: 2px dashed #e0e0e0;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .status {
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            display: none;
+        }
+        
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+            display: block;
+        }
+        
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+            display: block;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #888;
+        }
+        
+        .hidden {
+            display: none;
+        }
+        
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+        
+        .tab {
+            padding: 10px 20px;
+            cursor: pointer;
+            border: none;
+            background: none;
+            color: #888;
+            font-weight: 600;
+            position: relative;
+        }
+        
+        .tab.active {
+            color: #667eea;
+        }
+        
+        .tab.active::after {
+            content: '';
+            position: absolute;
+            bottom: -2px;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: #667eea;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎨 ComfyUI Model Manager</h1>
+        
+        <div class="setup" id="setupSection">
+            <h2>GitHub 설정</h2>
+            <div class="form-group">
+                <label>GitHub Username:</label>
+                <input type="text" id="githubUser" placeholder="your-username">
+            </div>
+            <div class="form-group">
+                <label>Repository Name:</label>
+                <input type="text" id="githubRepo" placeholder="your-repo">
+            </div>
+            <div class="form-group">
+                <label>Personal Access Token:</label>
+                <input type="password" id="githubToken" placeholder="ghp_...">
+                <small>권한: repo (설정 → Developer settings → Personal access tokens)</small>
+            </div>
+            <button onclick="loadModels()">모델 불러오기</button>
+        </div>
+        
+        <div id="status" class="status"></div>
+        
+        <div id="mainContent" class="hidden">
+            <div class="tabs">
+                <button class="tab active" data-type="CHECKPOINT_MODELS">Checkpoints</button>
+                <button class="tab" data-type="LORA_MODELS">LoRAs</button>
+                <button class="tab" data-type="VAE_MODELS">VAEs</button>
+                <button class="tab" data-type="UPSCALE_MODELS">Upscale</button>
+                <button class="tab" data-type="CONTROLNET_MODELS">ControlNet</button>
+            </div>
+            
+            <div class="add-model">
+                <h3>➕ 새 모델 추가</h3>
+                <div class="form-group">
+                    <label>Civitai URL:</label>
+                    <input type="text" id="newModelUrl" placeholder="https://civitai.com/api/download/models/12345...">
+                </div>
+                <div class="form-group">
+                    <label>파일명 (선택사항):</label>
+                    <input type="text" id="newModelName" placeholder="my_model.safetensors">
+                </div>
+                <button onclick="addModel()">추가 및 커밋</button>
+            </div>
+            
+            <div id="modelsList"></div>
+        </div>
+    </div>
+
+    <script>
+        let config = {
+            user: '',
+            repo: '',
+            token: '',
+            branch: 'main',
+            filePath: 'config/provisioning/default.sh'
+        };
+        
+        let currentModels = {};
+        let currentType = 'CHECKPOINT_MODELS';
+        let fileSha = '';
+        
+        // 탭 전환
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', function() {
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                this.classList.add('active');
+                currentType = this.dataset.type;
+                renderModels();
+            });
+        });
+        
+        function showStatus(message, isError = false) {
+            const status = document.getElementById('status');
+            status.textContent = message;
+            status.className = 'status ' + (isError ? 'error' : 'success');
+            setTimeout(() => {
+                status.className = 'status';
+            }, 5000);
+        }
+        
+        async function loadModels() {
+            config.user = document.getElementById('githubUser').value.trim();
+            config.repo = document.getElementById('githubRepo').value.trim();
+            config.token = document.getElementById('githubToken').value.trim();
+            
+            if (!config.user || !config.repo || !config.token) {
+                showStatus('모든 필드를 입력해주세요', true);
+                return;
+            }
+            
+            // 설정 저장
+            localStorage.setItem('github_user', config.user);
+            localStorage.setItem('github_repo', config.repo);
+            localStorage.setItem('github_token', config.token);
+            
+            try {
+                const response = await fetch(
+                    `https://api.github.com/repos/${config.user}/${config.repo}/contents/${config.filePath}`,
+                    {
+                        headers: {
+                            'Authorization': `token ${config.token}`,
+                            'Accept': 'application/vnd.github.v3+json'
+                        }
+                    }
+                );
+                
+                if (!response.ok) throw new Error('파일을 불러올 수 없습니다');
+                
+                const data = await response.json();
+                fileSha = data.sha;
+                const content = atob(data.content);
+                
+                parseModels(content);
+                
+                document.getElementById('setupSection').classList.add('hidden');
+                document.getElementById('mainContent').classList.remove('hidden');
+                showStatus('모델을 성공적으로 불러왔습니다!');
+                
+                renderModels();
+            } catch (error) {
+                showStatus('오류: ' + error.message, true);
+            }
+        }
+        
+        function parseModels(content) {
+            const modelTypes = ['CHECKPOINT_MODELS', 'LORA_MODELS', 'VAE_MODELS', 'UPSCALE_MODELS', 'CONTROLNET_MODELS'];
+            
+            modelTypes.forEach(type => {
+                const regex = new RegExp(`${type}=\\(([\\s\\S]*?)\\)`, 'm');
+                const match = content.match(regex);
+                
+                if (match) {
+                    const lines = match[1].split('\n')
+                        .map(line => line.trim())
+                        .filter(line => line && line.startsWith('"') && !line.startsWith('#'));
+                    
+                    currentModels[type] = lines.map(line => {
+                        // "URL|filename" 형식 파싱
+                        const cleaned = line.replace(/^"|"$/g, '');
+                        if (cleaned.includes('|')) {
+                            const [url, filename] = cleaned.split('|');
+                            return { url, filename };
+                        } else {
+                            return { url: cleaned, filename: '' };
+                        }
+                    });
+                } else {
+                    currentModels[type] = [];
+                }
+            });
+        }
+        
+        function renderModels() {
+            const container = document.getElementById('modelsList');
+            const models = currentModels[currentType] || [];
+            
+            if (models.length === 0) {
+                container.innerHTML = '<p style="text-align:center;color:#888;padding:40px;">등록된 모델이 없습니다</p>';
+                return;
+            }
+            
+            container.innerHTML = models.map((model, index) => `
+                <div class="model-item">
+                    <div class="model-info">
+                        <div class="model-name">${model.filename || '파일명 지정 안됨 (모델 ID 사용)'}</div>
+                        <div class="model-url">${model.url}</div>
+                    </div>
+                    <div class="model-actions">
+                        <button onclick="removeModel(${index})">삭제</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        async function addModel() {
+            const url = document.getElementById('newModelUrl').value.trim();
+            const filename = document.getElementById('newModelName').value.trim();
+            
+            if (!url) {
+                showStatus('URL을 입력해주세요', true);
+                return;
+            }
+            
+            currentModels[currentType].push({ url, filename });
+            
+            await commitChanges(`Add model to ${currentType}`);
+            
+            document.getElementById('newModelUrl').value = '';
+            document.getElementById('newModelName').value = '';
+        }
+        
+        async function removeModel(index) {
+            if (!confirm('정말 삭제하시겠습니까?')) return;
+            
+            currentModels[currentType].splice(index, 1);
+            await commitChanges(`Remove model from ${currentType}`);
+        }
+        
+        async function commitChanges(message) {
+            try {
+                const newContent = generateFileContent();
+                
+                const response = await fetch(
+                    `https://api.github.com/repos/${config.user}/${config.repo}/contents/${config.filePath}`,
+                    {
+                        method: 'PUT',
+                        headers: {
+                            'Authorization': `token ${config.token}`,
+                            'Accept': 'application/vnd.github.v3+json',
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            message: message,
+                            content: btoa(unescape(encodeURIComponent(newContent))),
+                            sha: fileSha,
+                            branch: config.branch
+                        })
+                    }
+                );
+                
+                if (!response.ok) throw new Error('커밋 실패');
+                
+                const data = await response.json();
+                fileSha = data.content.sha;
+                
+                showStatus('✅ 성공적으로 커밋되었습니다!');
+                renderModels();
+            } catch (error) {
+                showStatus('오류: ' + error.message, true);
+            }
+        }
+        
+        function generateFileContent() {
+            // 원본 파일을 다시 생성
+            const modelSections = Object.entries(currentModels).map(([type, models]) => {
+                const lines = models.map(m => {
+                    if (m.filename) {
+                        return `    "${m.url}|${m.filename}"`;
+                    } else {
+                        return `    "${m.url}"`;
+                    }
+                });
+                
+                return `${type}=(
+${lines.join('\n')}
+)`;
+            }).join('\n\n');
+            
+            // 전체 파일 템플릿 (기존 파일의 다른 부분은 유지)
+            return `#!/bin/bash
+
+# This file will be sourced in init.sh
+
+NODES=(
+    "https://github.com/ltdrdata/ComfyUI-Manager"
+    "https://github.com/cubiq/ComfyUI_essentials"
+)
+
+# 체크포인트 모델
+# 형식: "URL|원하는파일명.safetensors"
+${currentModels.CHECKPOINT_MODELS ? modelSections.split('\n\n')[0] : 'CHECKPOINT_MODELS=()'}
+
+UNET_MODELS=()
+
+# LoRA 모델  
+# 형식: "URL|원하는파일명.safetensors"
+${currentModels.LORA_MODELS ? modelSections.split('\n\n')[1] : 'LORA_MODELS=()'}
+
+# VAE 모델
+# 형식: "URL|원하는파일명.safetensors"
+${currentModels.VAE_MODELS ? modelSections.split('\n\n')[2] : 'VAE_MODELS=()'}
+
+${currentModels.UPSCALE_MODELS ? modelSections.split('\n\n')[3] : 'UPSCALE_MODELS=()'}
+
+${currentModels.CONTROLNET_MODELS ? modelSections.split('\n\n')[4] : 'CONTROLNET_MODELS=()'}
+
+### DO NOT EDIT BELOW HERE UNLESS YOU KNOW WHAT YOU ARE DOING ###
+
+function provisioning_start() {
+    if [[ -f /opt/ai-dock/etc/environment.sh ]]; then
+        source /opt/ai-dock/etc/environment.sh
+    fi
+    
+    if [[ -f /opt/ai-dock/bin/venv-set.sh ]]; then
+        source /opt/ai-dock/bin/venv-set.sh comfyui
+    fi
+    
+    if [[ -z "\${WORKSPACE}" ]]; then
+        export WORKSPACE="/workspace"
+    fi
+
+    provisioning_print_header
+    provisioning_get_apt_packages
+    provisioning_get_nodes
+    provisioning_get_pip_packages
+    provisioning_get_models \\
+        "\${WORKSPACE}/ComfyUI/models/checkpoints" \\
+        "\${CHECKPOINT_MODELS[@]}"
+    provisioning_get_models \\
+        "\${WORKSPACE}/ComfyUI/models/unet" \\
+        "\${UNET_MODELS[@]}"
+    provisioning_get_models \\
+        "\${WORKSPACE}/ComfyUI/models/loras" \\
+        "\${LORA_MODELS[@]}"
+    provisioning_get_models \\
+        "\${WORKSPACE}/ComfyUI/models/controlnet" \\
+        "\${CONTROLNET_MODELS[@]}"
+    provisioning_get_models \\
+        "\${WORKSPACE}/ComfyUI/models/vae" \\
+        "\${VAE_MODELS[@]}"
+    provisioning_get_models \\
+        "\${WORKSPACE}/ComfyUI/models/upscale_models" \\
+        "\${UPSCALE_MODELS[@]}"
+    provisioning_print_end
+}
+
+function pip_install() {
+    if [[ -z \$MAMBA_BASE ]]; then
+            "\$COMFYUI_VENV_PIP" install --no-cache-dir "$@"
+        else
+            micromamba run -n comfyui pip install --no-cache-dir "$@"
+        fi
+}
+
+function provisioning_get_apt_packages() {
+    if [[ -n \$APT_PACKAGES ]]; then
+            sudo \$APT_INSTALL \${APT_PACKAGES[@]}
+    fi
+}
+
+function provisioning_get_pip_packages() {
+    if [[ -n \$PIP_PACKAGES ]]; then
+            pip_install \${PIP_PACKAGES[@]}
+    fi
+}
+
+function provisioning_get_nodes() {
+    for repo in "\${NODES[@]}"; do
+        dir="\${repo##*/}"
+        path="/opt/ComfyUI/custom_nodes/\${dir}"
+        requirements="\${path}/requirements.txt"
+        if [[ -d \$path ]]; then
+            if [[ \${AUTO_UPDATE,,} != "false" ]]; then
+                printf "Updating node: %s...\\n" "\${repo}"
+                ( cd "\$path" && git pull )
+                if [[ -e \$requirements ]]; then
+                   pip_install -r "\$requirements"
+                fi
+            fi
+        else
+            printf "Downloading node: %s...\\n" "\${repo}"
+            git clone "\${repo}" "\${path}" --recursive
+            if [[ -e \$requirements ]]; then
+                pip_install -r "\${requirements}"
+            fi
+        fi
+    done
+}
+
+function provisioning_get_default_workflow() {
+    if [[ -n \$DEFAULT_WORKFLOW ]]; then
+        workflow_json=\$(curl -s "\$DEFAULT_WORKFLOW")
+        if [[ -n \$workflow_json ]]; then
+            echo "export const defaultGraph = \$workflow_json;" > /opt/ComfyUI/web/scripts/defaultGraph.js
+        fi
+    fi
+}
+
+function provisioning_get_models() {
+    if [[ -z \$2 ]]; then return 1; fi
+    
+    dir="\$1"
+    mkdir -p "\$dir"
+    shift
+    arr=("$@")
+    printf "Downloading %s model(s) to %s...\\n" "\${#arr[@]}" "\$dir"
+    for url in "\${arr[@]}"; do
+        printf "Downloading: %s\\n" "\${url}"
+        provisioning_download "\${url}" "\${dir}"
+        printf "\\n"
+    done
+}
+
+function provisioning_print_header() {
+    printf "\\n##############################################\\n#                                            #\\n#          Provisioning container            #\\n#                                            #\\n#         This will take some time           #\\n#                                            #\\n# Your container will be ready on completion #\\n#                                            #\\n##############################################\\n\\n"
+}
+
+function provisioning_print_end() {
+    printf "\\nProvisioning complete:  Web UI will start now\\n\\n"
+}
+
+function provisioning_download() {
+    local url_with_filename="\$1"
+    local dir="\$2"
+    
+    local url
+    local filename
+    
+    if [[ "\$url_with_filename" == *"|"* ]]; then
+        url="\${url_with_filename%%|*}"
+        filename="\${url_with_filename##*|}"
+        echo "Using custom filename: \$filename"
+    else
+        url="\$url_with_filename"
+        local model_id=\$(echo "\$url" | grep -oP 'models/\\K[0-9]+')
+        filename="\${model_id}.safetensors"
+        echo "Using model ID as filename: \$filename"
+    fi
+    
+    echo "Downloading from: \$url"
+    echo "To directory: \$dir"
+    echo "Saving as: \$filename"
+    
+    if [[ -n \$CIVITAI_TOKEN && \$url =~ ^https://([a-zA-Z0-9_-]+\\.)?civitai\\.com(/|\$|\\?) ]]; then
+        echo "Using Civitai token"
+        if [[ \$url == *"?"* ]]; then
+            url="\${url}&token=\${CIVITAI_TOKEN}"
+        else
+            url="\${url}?token=\${CIVITAI_TOKEN}"
+        fi
+    elif [[ -n \$HF_TOKEN && \$url =~ ^https://([a-zA-Z0-9_-]+\\.)?huggingface\\.co(/|\$|\\?) ]]; then
+        echo "Using HuggingFace token (header method)"
+        wget --header="Authorization: Bearer \$HF_TOKEN" \\
+             -O "\${dir}/\${filename}" \\
+             --show-progress \\
+             --timeout=60 \\
+             --tries=3 \\
+             "\$url" 2>&1
+        local exit_code=\$?
+        if [ \$exit_code -ne 0 ]; then
+            echo "ERROR: Download failed with exit code \$exit_code"
+            rm -f "\${dir}/\${filename}"
+        else
+            echo "SUCCESS: Downloaded as \${filename}"
+        fi
+        ls -lh "\$dir"
+        return \$exit_code
+    fi
+    
+    wget -O "\${dir}/\${filename}" \\
+         --show-progress \\
+         --timeout=60 \\
+         --tries=3 \\
+         "\$url" 2>&1
+    
+    local exit_code=\$?
+    if [ \$exit_code -ne 0 ]; then
+        echo "ERROR: Download failed with exit code \$exit_code"
+        rm -f "\${dir}/\${filename}"
+    else
+        echo "SUCCESS: Downloaded as \${filename}"
+    fi
+    
+    ls -lh "\$dir"
+    return \$exit_code
+}
+
+provisioning_start`;
+        }
+        
+        // 페이지 로드 시 저장된 설정 불러오기
+        window.onload = function() {
+            const savedUser = localStorage.getItem('github_user');
+            const savedRepo = localStorage.getItem('github_repo');
+            const savedToken = localStorage.getItem('github_token');
+            
+            if (savedUser) document.getElementById('githubUser').value = savedUser;
+            if (savedRepo) document.getElementById('githubRepo').value = savedRepo;
+            if (savedToken) document.getElementById('githubToken').value = savedToken;
+        };
+    </script>
+</body>
+</html>
